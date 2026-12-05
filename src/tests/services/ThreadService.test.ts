@@ -22,7 +22,7 @@ import { StaffThreadView } from "../../views/StaffThreadView";
 import { getLogger } from "utils/logger";
 import type { BotEmojiRepository } from "repositories/botEmoji.repository";
 
-import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { getDb } from "database/db";
 import { randomSnowflakeID } from "tests/utils/snowflake";
 import { mockThread } from "tests/models/thread.model.mock.test";
@@ -59,6 +59,10 @@ const mockToolbarService = {
 };
 
 describe("ThreadService", () => {
+  afterEach(() => {
+    mock.restore();
+  });
+
   let client: Client;
   let threadService: ThreadService;
   let config: BotConfig;

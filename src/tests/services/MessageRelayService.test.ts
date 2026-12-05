@@ -25,7 +25,7 @@ import type {
   StaffToUserMessage,
 } from "../../models/relayMessage";
 
-import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { randomSnowflakeID } from "tests/utils/snowflake";
 import type { BotConfig } from "models/botConfig.model";
 import * as util from "views/util";
@@ -33,6 +33,10 @@ import * as metrics from "utils/metrics";
 import { CANNOT_SEND_MESSAGES_NO_MUTUAL_GUILDS } from "utils/discordErrors";
 
 describe("MessageRelayService", () => {
+  afterEach(() => {
+    mock.restore();
+  });
+
   let client: Client;
   let service: MessageRelayService;
   let config: BotConfig;
