@@ -20,6 +20,19 @@ const configSchema = z.object({
   // Discord user id allowed to use owner-only `bot` commands. Left unset,
   // those commands are registered but unreachable rather than absent.
   OWNER_USER_ID: z.string().optional(),
+
+  // OpenRouter model slug used to transcribe user-sent images.
+  IMAGE_TRANSCRIPT_MODEL: z
+    .string()
+    .min(1)
+    .optional()
+    .default("google/gemini-3.1-flash-lite"),
+  // "none" is rejected by models whose reasoning is mandatory
+  // (e.g. google/gemini-3.5-flash-lite); use "minimal" for those.
+  IMAGE_TRANSCRIPT_REASONING_EFFORT: z
+    .enum(["none", "minimal", "low", "medium", "high"])
+    .optional()
+    .default("none"),
 });
 
 export type ConfigType = z.infer<typeof configSchema>;

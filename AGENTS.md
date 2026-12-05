@@ -49,6 +49,8 @@ This is a Discord modmail bot using Discord.js v14 with forum channels for threa
 
 Required environment variables: `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DATABASE_URI`, `MAIL_GUILD_ID`
 
+Optional: `OPENROUTER_API_KEY` (or `OPENROUTER_API_KEY_FILE`) enables image transcripts; `IMAGE_TRANSCRIPT_MODEL` picks the OpenRouter model and `IMAGE_TRANSCRIPT_REASONING_EFFORT` its reasoning effort (default `none`; models with mandatory reasoning reject `none`). `ImageTranscriptService` posts transcripts with `ToolbarService.sendAboveToolbar`, not `relay()`, because they have no `messages` row and can't be re-rendered as a toolbar bearer.
+
 Runtime configuration stored in database via `runtimeConfig` table - forum channels, notification settings, custom prefixes managed through Discord modals.
 
 ## Testing

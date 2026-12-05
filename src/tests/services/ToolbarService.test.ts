@@ -803,6 +803,66 @@ describe("ToolbarService", () => {
     });
   });
 
+  describe("sendAboveToolbar", () => {
+    it("sends the message, re-renders the old bearer, and reposts the toolbar below", async () => {
+      threadRepository.getThreadByChannelId.mockResolvedValue({
+        guildId,
+        toolbarMessageId: "bearer-id",
+        toolbarIsStandalone: false,
+        isClosed: false,
+      });
+      messageRepository.getByThreadMessageId.mockResolvedValue({
+        isStaff: () => false,
+        isUser: () => true,
+        messageId: "bearer-id",
+        authorId: "author-id",
+        content: "screenshot",
+        forwarded: false,
+      });
+
+      const sent = await service.sendAboveToolbar(threadChannelId, {
+        content: "transcript",
+      });
+
+      expect(sent).toEqual({ id: "sent-msg-1" } as any);
+      expect(channel.send.mock.calls[0][0]).toEqual({ content: "transcript" });
+      expect(channel.messages.edit).toHaveBeenCalledWith(
+        "bearer-id",
+        expect.objectContaining({ components: expect.any(Array) })
+      );
+      // The toolbar is a fresh standalone message after the transcript
+      expect(channel.send).toHaveBeenCalledTimes(2);
+      expect(threadRepository.setToolbarMessageId).toHaveBeenCalledWith(
+        threadChannelId,
+        "sent-msg-2",
+        true
+      );
+    });
+
+    it("sends nothing and returns null in a closed thread", async () => {
+      threadRepository.getThreadByChannelId.mockResolvedValue({
+        guildId,
+        toolbarMessageId: "bearer-id",
+        toolbarIsStandalone: true,
+        isClosed: true,
+      });
+
+      const sent = await service.sendAboveToolbar(threadChannelId, {
+        content: "transcript",
+      });
+
+      expect(sent).toBeNull();
+      expect(channel.send).not.toHaveBeenCalled();
+    });
+
+    it("sends without a toolbar when the thread has none", async () => {
+      await service.sendAboveToolbar(threadChannelId, { content: "transcript" });
+
+      expect(channel.send).toHaveBeenCalledTimes(1);
+      expect(threadRepository.setToolbarMessageId).not.toHaveBeenCalled();
+    });
+  });
+
   describe("bumpToBottom", () => {
     it("strips the current bearer and reposts a fresh standalone toolbar at the bottom", async () => {
       threadRepository.getThreadByChannelId.mockResolvedValue({

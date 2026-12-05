@@ -37,14 +37,17 @@ export interface ConfigRepository {
 export class SettingsService {
   private configRepository: ConfigRepository;
   private emojiRepository: BotEmojiRepository;
+  private imageTranscriptsAvailable: boolean;
   private logger = getLogger(this.constructor.name);
 
   constructor(
     configRepository: ConfigRepository,
-    emojiRepository: BotEmojiRepository
+    emojiRepository: BotEmojiRepository,
+    imageTranscriptsAvailable: boolean = false
   ) {
     this.configRepository = configRepository;
     this.emojiRepository = emojiRepository;
+    this.imageTranscriptsAvailable = imageTranscriptsAvailable;
   }
 
   async buildSettingsMessage(
@@ -62,7 +65,12 @@ export class SettingsService {
     );
 
     // Build settings message
-    return SettingsCommandView.buildMessage(config, emojiMap, disabled);
+    return SettingsCommandView.buildMessage(
+      config,
+      emojiMap,
+      disabled,
+      this.imageTranscriptsAvailable
+    );
   }
 
   async showSettings(msg: Message<true>): Promise<void> {
@@ -176,6 +184,12 @@ export class SettingsService {
       case settingsCustomID.notificationSilent:
         await this.configRepository.setConfig(interaction.guildId, {
           notificationSilent: !currentConfig.notificationSilent,
+        });
+
+        return this.editSettingsMessage(interaction);
+      case settingsCustomID.imageTranscripts:
+        await this.configRepository.setConfig(interaction.guildId, {
+          imageTranscripts: !currentConfig.imageTranscripts,
         });
 
         return this.editSettingsMessage(interaction);

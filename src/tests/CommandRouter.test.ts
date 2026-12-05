@@ -11,6 +11,8 @@ const globals: GlobalConfig = {
   LOG_LEVEL: "info",
   DATABASE_URI: ":memory:",
   HEALTHCHECK_PORT: 3000,
+  IMAGE_TRANSCRIPT_MODEL: "test/model",
+  IMAGE_TRANSCRIPT_REASONING_EFFORT: "none",
 };
 
 const CLIENT_ID = "123456789012345678";
@@ -45,6 +47,8 @@ function makeRouter(
     notificationRoleId: null,
     notificationSilent: false,
     botStatus: null,
+    imageTranscripts: true,
+    imageTranscriptNoticeShown: false,
     applicationId: null,
   };
 
@@ -635,6 +639,8 @@ describe("CommandRouter ownerOnly gating", () => {
       notificationRoleId: null,
       notificationSilent: false,
       botStatus: null,
+      imageTranscripts: true,
+      imageTranscriptNoticeShown: false,
       applicationId: null,
     };
 

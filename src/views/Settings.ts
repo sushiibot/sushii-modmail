@@ -55,6 +55,8 @@ export const settingsCustomID = {
   notificationRoleId: id("notificationRoleId"),
   notificationSilent: id("notificationSilent"),
 
+  imageTranscripts: id("imageTranscripts"),
+
   // Modals
   modalPrefix: modalId("prefix"),
   modalInitialMessage: modalId("initialMessage"),
@@ -66,7 +68,8 @@ export class SettingsCommandView {
   static buildMessage(
     config: RuntimeConfig,
     emojis: SettingsEmojis,
-    disabled: boolean
+    disabled: boolean,
+    imageTranscriptsAvailable: boolean = false
   ): MessageCreateOptions {
     const container = new ContainerBuilder().setAccentColor(HexColor.Blue);
 
@@ -306,6 +309,38 @@ export class SettingsCommandView {
     const notificationActionRow = new ActionRowBuilder<ButtonBuilder>();
     notificationActionRow.addComponents(notificationButton);
     container.addActionRowComponents(notificationActionRow);
+
+    // -------------------------------------------------------------------------
+    // Image transcripts
+
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)
+    );
+    let transcriptContent = "### Image Transcripts";
+    if (!imageTranscriptsAvailable) {
+      transcriptContent += `\n📝 **Image Transcripts:** \`Unavailable\``;
+      transcriptContent += `\n> This bot has no OpenRouter API key configured, so screenshots are not transcribed.`;
+    } else if (config.imageTranscripts) {
+      transcriptContent += `\n📝 **Image Transcripts:** \`Enabled\``;
+      transcriptContent += `\n> Screenshots users send are transcribed by an AI model and posted below them, so their text shows up in Discord search. Images are sent to OpenRouter for this.`;
+    } else {
+      transcriptContent += `\n📝 **Image Transcripts:** \`Disabled\``;
+      transcriptContent += `\n> Screenshots users send are not transcribed.`;
+    }
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(transcriptContent)
+    );
+
+    const transcriptButton = new ButtonBuilder()
+      .setCustomId(settingsCustomID.imageTranscripts)
+      .setLabel("Toggle Image Transcripts")
+      .setEmoji("📝")
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(disabled || !imageTranscriptsAvailable);
+
+    container.addActionRowComponents(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(transcriptButton)
+    );
 
     // -------------------------------------------------------------------------
 

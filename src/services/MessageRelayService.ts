@@ -47,6 +47,7 @@ import {
   recordThreadClosed,
 } from "utils/metrics";
 import { getUndeliverableDMReason } from "utils/discordErrors";
+import type { TranscriptRequest } from "./ImageTranscriptService";
 
 interface Config {
   guildId: string;
@@ -136,6 +137,10 @@ interface ToolbarService {
   bumpToBottom(threadChannelId: string): Promise<void>;
 }
 
+interface ImageTranscripts {
+  schedule(request: TranscriptRequest): void;
+}
+
 export class MessageRelayService {
   private config: Config;
   private client: Client;
@@ -145,6 +150,7 @@ export class MessageRelayService {
   private messageRepository: MessageRepository;
   private emojiRepository: BotEmojiRepository;
   private toolbarService: ToolbarService;
+  private imageTranscripts: ImageTranscripts | null;
 
   private logger = getLogger("MessageRelayService");
 
@@ -155,7 +161,8 @@ export class MessageRelayService {
     threadRepository: ThreadRepository,
     messageRepository: MessageRepository,
     emojiRepository: BotEmojiRepository,
-    toolbarService: ToolbarService
+    toolbarService: ToolbarService,
+    imageTranscripts: ImageTranscripts | null = null
   ) {
     this.config = config;
     this.client = client;
@@ -165,6 +172,7 @@ export class MessageRelayService {
     this.messageRepository = messageRepository;
     this.emojiRepository = emojiRepository;
     this.toolbarService = toolbarService;
+    this.imageTranscripts = imageTranscripts;
   }
 
   // ---------------------------------------------------------------------------
@@ -293,6 +301,14 @@ export class MessageRelayService {
           url: s.url,
         }))
       ),
+    });
+
+    // Only after the row is saved: the toolbar move that follows the
+    // transcript re-renders this message from it.
+    this.imageTranscripts?.schedule({
+      threadId,
+      relayedMessageId: relayedMsg.id,
+      attachments: message.attachments,
     });
 
     // TODO: Blocked return false OR if more than 2 options, return an emoji

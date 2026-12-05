@@ -258,6 +258,12 @@ export const runtimeConfig = sqliteTable(
 
     // Bot Status
     botStatus: text(),
+
+    // Image transcripts
+    imageTranscripts: integer({ mode: "boolean" }).notNull().default(true),
+    imageTranscriptNoticeShown: integer({ mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (table) => [
     check("guild_id_check", sql`${table.guildId} NOT GLOB '*[^0-9]*'`),

@@ -13,6 +13,8 @@ export type GlobalConfig = Pick<
   | "GIT_HASH"
   | "BUILD_DATE"
   | "OWNER_USER_ID"
+  | "IMAGE_TRANSCRIPT_MODEL"
+  | "IMAGE_TRANSCRIPT_REASONING_EFFORT"
 >;
 
 /**

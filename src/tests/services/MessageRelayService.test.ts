@@ -153,6 +153,68 @@ describe("MessageRelayService", () => {
       expect(result).toBe(true);
     });
 
+    it("schedules image transcripts only after the message row is saved", async () => {
+      const order: string[] = [];
+      const imageTranscripts = {
+        schedule: mock().mockImplementation(() => order.push("schedule")),
+      };
+      messageRepository.saveMessage.mockImplementation(async () => {
+        order.push("save");
+        return {};
+      });
+      service = new MessageRelayService(
+        config,
+        client,
+        configRepository,
+        threadRepository,
+        messageRepository,
+        emojiRepository,
+        toolbarService,
+        imageTranscripts
+      );
+
+      const channelId = randomSnowflakeID();
+      const attachments = [
+        {
+          name: "shot.png",
+          url: "https://example.com/shot.png",
+          contentType: "image/png",
+          size: 10,
+        },
+      ];
+      const message: UserToStaffMessage = {
+        id: randomSnowflakeID(),
+        author: {
+          id: randomSnowflakeID(),
+          username: "User#1234",
+          displayName: "User",
+          displayAvatarURL: () => "https://example.com/avatar.png",
+        },
+        content: "",
+        attachments,
+        stickers: [],
+        createdTimestamp: Date.now(),
+      };
+
+      spyOn(client.channels, "fetch").mockResolvedValue({
+        isSendable: mock().mockReturnValue(true),
+        isThread: mock().mockReturnValue(true),
+      } as unknown as TextChannel);
+      spyOn(StaffThreadView, "userInitialReplyMessage").mockResolvedValue({
+        components: [],
+      });
+      toolbarService.relay.mockResolvedValue({ id: "relayed-message-id" });
+
+      await service.relayUserMessageToStaff(channelId, message);
+
+      expect(order).toEqual(["save", "schedule"]);
+      expect(imageTranscripts.schedule).toHaveBeenCalledWith({
+        threadId: channelId,
+        relayedMessageId: "relayed-message-id",
+        attachments,
+      });
+    });
+
     it("should relay attachments to staff", async () => {
       const channelId = randomSnowflakeID();
 

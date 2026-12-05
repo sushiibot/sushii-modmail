@@ -585,21 +585,66 @@ export class ToolbarService {
       }
 
       const channel = await this.fetchChannel(threadChannelId);
-      await this.stripBearer(
+      await this.repostStandaloneToolbar(
         channel,
         threadChannelId,
+        thread.guildId,
         thread.toolbarMessageId,
         thread.toolbarIsStandalone
       );
-
-      const { full } = await this.getToolbarPieces(thread.guildId);
-      const message = await channel.send(full);
-      await this.threadRepository.setToolbarMessageId(
-        threadChannelId,
-        message.id,
-        true
-      );
     });
+  }
+
+  /**
+   * Sends a message that has no `messages` row (so it can never be an
+   * overlay bearer) and keeps the toolbar below it, all under the thread
+   * lock. Returns null without sending if the thread is gone or closed.
+   */
+  async sendAboveToolbar(
+    threadChannelId: string,
+    content: MessageCreateOptions
+  ): Promise<Message | null> {
+    return this.withThreadLock(threadChannelId, async () => {
+      const thread = await this.threadRepository.getThreadByChannelId(
+        threadChannelId
+      );
+      if (!thread || thread.isClosed) {
+        return null;
+      }
+
+      const channel = await this.fetchChannel(threadChannelId);
+      const sent = await channel.send(content);
+
+      if (thread.toolbarMessageId) {
+        await this.repostStandaloneToolbar(
+          channel,
+          threadChannelId,
+          thread.guildId,
+          thread.toolbarMessageId,
+          thread.toolbarIsStandalone
+        );
+      }
+
+      return sent;
+    });
+  }
+
+  private async repostStandaloneToolbar(
+    channel: SendableChannel,
+    threadChannelId: string,
+    guildId: string,
+    bearerId: string,
+    bearerIsStandalone: boolean
+  ): Promise<void> {
+    await this.stripBearer(channel, threadChannelId, bearerId, bearerIsStandalone);
+
+    const { full } = await this.getToolbarPieces(guildId);
+    const message = await channel.send(full);
+    await this.threadRepository.setToolbarMessageId(
+      threadChannelId,
+      message.id,
+      true
+    );
   }
 }
 

@@ -42,6 +42,12 @@ import { BotRepository } from "repositories/bot.repository";
 import logger from "utils/logger";
 import type { BotManager } from "./BotManager";
 import { registerBotThreadRepository } from "utils/threadMetricsRegistry";
+import { secrets } from "config/secrets";
+import { ImageTranscriptService } from "./ImageTranscriptService";
+import {
+  OpenRouterImageTranscriber,
+  type ImageTranscriber,
+} from "./ImageTranscriber";
 
 /**
  * Every service/repository that must have exactly ONE live instance per bot
@@ -66,12 +72,14 @@ export interface SharedBotServices {
   toolbarService: ToolbarService;
   threadService: ThreadService;
   messageService: MessageRelayService;
+  imageTranscriptsAvailable: boolean;
 }
 
 export function buildSharedServices(
   config: BotConfig,
   client: Client,
-  db: DB
+  db: DB,
+  transcriber: ImageTranscriber | null = null
 ): SharedBotServices {
   const threadRepository = new ThreadRepository(db, config.guildId);
   registerBotThreadRepository(config.name, threadRepository);
@@ -99,6 +107,14 @@ export function buildSharedServices(
     botEmojiRepository,
     toolbarService
   );
+  const imageTranscripts = transcriber
+    ? new ImageTranscriptService({
+        guildId: config.guildId,
+        transcriber,
+        configRepository: runtimeConfigRepository,
+        toolbarService,
+      })
+    : null;
   const messageService = new MessageRelayService(
     config,
     client,
@@ -106,7 +122,8 @@ export function buildSharedServices(
     threadRepository,
     messageRepository,
     botEmojiRepository,
-    toolbarService
+    toolbarService,
+    imageTranscripts
   );
 
   return {
@@ -119,6 +136,7 @@ export function buildSharedServices(
     toolbarService,
     threadService,
     messageService,
+    imageTranscriptsAvailable: imageTranscripts !== null,
   };
 }
 
@@ -144,7 +162,8 @@ function buildCommandRouter(
   // Settings service
   const settingsService = new SettingsService(
     runtimeConfigRepository,
-    botEmojiRepository
+    botEmojiRepository,
+    shared.imageTranscriptsAvailable
   );
   const sayService = new SayService();
 
@@ -278,7 +297,15 @@ export function buildClient(
     }),
   });
 
-  const shared = buildSharedServices(config, client, db);
+  const apiKey = secrets.OPENROUTER_API_KEY;
+  const transcriber = apiKey
+    ? new OpenRouterImageTranscriber(
+        apiKey,
+        globals.IMAGE_TRANSCRIPT_MODEL,
+        globals.IMAGE_TRANSCRIPT_REASONING_EFFORT
+      )
+    : null;
+  const shared = buildSharedServices(config, client, db, transcriber);
 
   logger.info({ bot: config.name }, "Initializing command router...");
   const router = buildCommandRouter(config, client, db, botManager, shared);

@@ -7,6 +7,8 @@ const optional = z.string().min(1).optional();
 
 const schema = z.object({
   DISCORD_TOKEN: optional,
+  // Unset disables image transcripts for every bot in the process.
+  OPENROUTER_API_KEY: optional,
   LITESTREAM_ACCESS_KEY_ID: optional,
   LITESTREAM_SECRET_ACCESS_KEY: optional,
 });

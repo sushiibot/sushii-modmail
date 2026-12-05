@@ -15,6 +15,8 @@ const globals: GlobalConfig = {
   LOG_LEVEL: "info",
   DATABASE_URI: ":memory:",
   HEALTHCHECK_PORT: 3000,
+  IMAGE_TRANSCRIPT_MODEL: "test/model",
+  IMAGE_TRANSCRIPT_REASONING_EFFORT: "none",
 };
 
 function makeFakeClient(

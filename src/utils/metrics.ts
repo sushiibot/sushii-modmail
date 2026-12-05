@@ -29,6 +29,7 @@ let guildOwnershipConflictGauge: ObservableGauge | undefined;
 let messageRelayCounter: Counter | undefined;
 let threadOpenedCounter: Counter | undefined;
 let threadClosedCounter: Counter | undefined;
+let imageTranscriptCounter: Counter | undefined;
 let commandInvocationCounter: Counter | undefined;
 let snippetUsageCounter: Counter | undefined;
 let messageEditDeleteCounter: Counter | undefined;
@@ -96,6 +97,11 @@ export function initMetrics(): void {
   threadClosedCounter = modmailMeter.createCounter("thread_closed_total", {
     description: "Modmail threads closed, by reason",
   });
+
+  imageTranscriptCounter = modmailMeter.createCounter(
+    "image_transcript_total",
+    { description: "User-sent images sent for transcription, by outcome" }
+  );
 
   commandInvocationCounter = modmailMeter.createCounter(
     "command_invocation_total",
@@ -194,6 +200,12 @@ export function recordThreadClosed(
   reason: "staff" | "system_missing_channel"
 ): void {
   threadClosedCounter?.add(1, { bot: getCurrentBot() ?? "unknown", reason });
+}
+
+export function recordImageTranscript(
+  result: "success" | "failure" | "skipped_too_large"
+): void {
+  imageTranscriptCounter?.add(1, { bot: getCurrentBot() ?? "unknown", result });
 }
 
 export function recordCommandInvocation(

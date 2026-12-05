@@ -37,6 +37,10 @@ export class RuntimeConfig {
   // Bot Status
   public readonly botStatus: string | null;
 
+  // Image transcripts
+  public readonly imageTranscripts: boolean;
+  public readonly imageTranscriptNoticeShown: boolean;
+
   constructor(
     guildId: string,
     openTagId: string | null,
@@ -49,7 +53,9 @@ export class RuntimeConfig {
     anonymousSnippets: boolean,
     notificationRoleId: string | null,
     notificationSilent: boolean,
-    botStatus: string | null
+    botStatus: string | null,
+    imageTranscripts: boolean,
+    imageTranscriptNoticeShown: boolean
   ) {
     this.guildId = guildId;
 
@@ -73,6 +79,9 @@ export class RuntimeConfig {
     this.notificationSilent = notificationSilent;
 
     this.botStatus = botStatus;
+
+    this.imageTranscripts = imageTranscripts;
+    this.imageTranscriptNoticeShown = imageTranscriptNoticeShown;
   }
 
   get prefix(): string {
@@ -109,7 +118,9 @@ export class RuntimeConfig {
       row.anonymousSnippets,
       row.notificationRoleId,
       row.notificationSilent,
-      row.botStatus
+      row.botStatus,
+      row.imageTranscripts,
+      row.imageTranscriptNoticeShown
     );
   }
 
@@ -126,7 +137,9 @@ export class RuntimeConfig {
       true, // Anonymous snippets
       null, // Notification role ID
       false, // Notification silent
-      null // Bot status
+      null, // Bot status
+      true, // Image transcripts
+      false // Image transcript notice shown
     );
   }
 }

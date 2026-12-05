@@ -134,6 +134,14 @@ services:
       # Required Settings
       - MAIL_GUILD_ID=your_guild_id
 
+      # Image transcripts (optional). With a key set, screenshots users send
+      # are transcribed into the thread so Discord search finds their text.
+      # Each server can turn this off in the settings command.
+      - OPENROUTER_API_KEY=your_openrouter_key # or OPENROUTER_API_KEY_FILE
+      - IMAGE_TRANSCRIPT_MODEL=google/gemini-3.1-flash-lite # Optional, this is the default
+      # Optional, default none. Use minimal for models that can't turn reasoning off
+      - IMAGE_TRANSCRIPT_REASONING_EFFORT=none
+
       # Litestream configuration
       - REPLICATE_DB=true # Optional, default is false
       # Restore if DB not found

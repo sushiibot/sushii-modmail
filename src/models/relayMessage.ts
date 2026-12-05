@@ -12,6 +12,9 @@ export interface RelayUser {
 export interface RelayAttachment {
   name: string;
   url: string;
+  // Set for attachments that come straight from a Discord message
+  contentType?: string | null;
+  size?: number;
 }
 
 // Message from user to staff
