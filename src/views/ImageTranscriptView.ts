@@ -37,7 +37,7 @@ export class ImageTranscriptView {
   ): MessageCreateOptions[] {
     const showNumbers = options.totalImages > 1;
     const segments: Segment[] = blocks.flatMap((block) =>
-      splitText(block.body, MAX_CHUNK_LENGTH).map((chunk, i) => {
+      splitText(neutralizeLinks(block.body), MAX_CHUNK_LENGTH).map((chunk, i) => {
         const name = showNumbers ? `**Image ${block.imageNumber}** · ` : "";
         const label = i === 0 ? `*${block.label}*` : `*${block.label}, continued*`;
         return { text: `${name}${label}\n${chunk}` };
@@ -105,6 +105,45 @@ export class ImageTranscriptView {
       };
     });
   }
+}
+
+const MASKED_LINK = /\[([^\]]*)\]\(\s*<?(https?:\/\/[^\s)>]+)>?\s*\)/gi;
+const BARE_URL = /<?(https?:\/\/[^\s<>`]+?)>?(?=[.,!?;:)\]]*(?:\s|$))/gi;
+
+/**
+ * Wraps URLs in inline code so screenshots of scam links can't become
+ * clickable, and unwraps masked links so the real address is visible.
+ * Code blocks and existing inline code are left alone.
+ */
+export function neutralizeLinks(text: string): string {
+  let inFence = false;
+
+  return text
+    .split("\n")
+    .map((line) => {
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) {
+        return line;
+      }
+
+      return line
+        .split(/(`[^`]*`)/)
+        .map((part, i) => {
+          if (i % 2 === 1) {
+            return part;
+          }
+          return part
+            .replace(MASKED_LINK, (_m, label: string, url: string) =>
+              label.trim() ? `${label} (${url})` : url
+            )
+            .replace(BARE_URL, (_m, url: string) => `\`${url}\``);
+        })
+        .join("");
+    })
+    .join("\n");
 }
 
 /**

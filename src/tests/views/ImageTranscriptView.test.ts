@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { MessageFlags, MessageFlagsBitField } from "discord.js";
 import {
   ImageTranscriptView,
+  neutralizeLinks,
   splitText,
   type TranscriptBlock,
 } from "views/ImageTranscriptView";
@@ -144,5 +145,43 @@ describe("ImageTranscriptView.buildMessages", () => {
       const total = components.reduce((n, c) => n + countComponents(c), 0);
       expect(total).toBeLessThanOrEqual(40);
     }
+  });
+});
+
+describe("neutralizeLinks", () => {
+  it("wraps bare URLs in inline code, keeping trailing punctuation outside", () => {
+    expect(neutralizeLinks("> claim here: https://free-nitro.example/gift.")).toBe(
+      "> claim here: `https://free-nitro.example/gift`."
+    );
+  });
+
+  it("unwraps masked links so the real address shows", () => {
+    expect(neutralizeLinks("[Steam gift](https://steamcommunlty.example/x)")).toBe(
+      "Steam gift (`https://steamcommunlty.example/x`)"
+    );
+  });
+
+  it("strips angle brackets around a URL", () => {
+    expect(neutralizeLinks("see <https://a.example/b>")).toBe("see `https://a.example/b`");
+  });
+
+  it("handles several URLs on one line", () => {
+    expect(neutralizeLinks("http://a.example and https://b.example/c?d=1")).toBe(
+      "`http://a.example` and `https://b.example/c?d=1`"
+    );
+  });
+
+  it("leaves inline code and code blocks alone", () => {
+    const text = ["`https://already.example`", "```", "curl https://x.example", "```"].join("\n");
+    expect(neutralizeLinks(text)).toBe(text);
+  });
+
+  it("is applied to transcript text", () => {
+    const [message] = ImageTranscriptView.buildMessages(
+      [block("> go to https://scam.example now")],
+      { replyToMessageId: "r", totalImages: 1 }
+    );
+    const text = json(message).flatMap(textOf).join("\n");
+    expect(text).toContain("> go to `https://scam.example` now");
   });
 });

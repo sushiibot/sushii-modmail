@@ -33,6 +33,7 @@ Transcription rules:
   - Code, commands, or terminal output inside \`\`\` code blocks.
 - Keep usernames and other text exactly as written, including underscores and asterisks. Do not add backslashes.
 - Write mentions as plain text as shown in the image (@name, #channel), never as <@id>, <#id> or <@&id> syntax.
+- Write links exactly as the visible text shows them. Never use [text](url) masked link syntax.
 - Leave out interface elements with no information: buttons, navigation bars, input placeholders, phone status bars.
 - If the image has no readable text, write a single sentence describing it, in italics.
 - Output nothing besides the label, the empty line, and the transcription.`;
