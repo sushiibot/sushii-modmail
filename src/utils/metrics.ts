@@ -1,7 +1,9 @@
 import {
   ValueType,
   metrics,
+  type Attributes,
   type Counter,
+  type Histogram,
   type ObservableGauge,
 } from "@opentelemetry/api";
 import { DiscordAPIError, RESTJSONErrorCodes } from "discord.js";
@@ -34,6 +36,26 @@ let commandInvocationCounter: Counter | undefined;
 let snippetUsageCounter: Counter | undefined;
 let messageEditDeleteCounter: Counter | undefined;
 let openThreadsGauge: ObservableGauge | undefined;
+
+let httpClientDuration: Histogram | undefined;
+let discordRateLimitCounter: Counter | undefined;
+let genAiOperationDuration: Histogram | undefined;
+let genAiTokenUsage: Histogram | undefined;
+let openRouterCostCounter: Counter | undefined;
+
+// Bucket advice from the OTel HTTP and GenAI semantic conventions; the SDK
+// default buckets are millisecond-scale and would put every seconds value in one bucket.
+const HTTP_DURATION_BUCKETS = [
+  0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10,
+];
+const GEN_AI_DURATION_BUCKETS = [
+  0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48,
+  40.96, 81.92,
+];
+const GEN_AI_TOKEN_BUCKETS = [
+  1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304,
+  16777216, 67108864,
+];
 
 /**
  * Creates every metric instrument. Must be called after setupOtel() has
@@ -124,6 +146,36 @@ export function initMetrics(): void {
     description: "Currently open modmail threads",
     valueType: ValueType.INT,
   });
+
+  const httpMeter = metrics.getMeter("http-client", "1.0");
+  httpClientDuration = httpMeter.createHistogram("http.client.request.duration", {
+    description: "Duration of outbound HTTP requests",
+    unit: "s",
+    advice: { explicitBucketBoundaries: HTTP_DURATION_BUCKETS },
+  });
+
+  discordRateLimitCounter = gatewayMeter.createCounter(
+    "discord_rest_rate_limited_total",
+    { description: "Discord REST requests held back by a rate limit, by route" }
+  );
+
+  const genAiMeter = metrics.getMeter("gen-ai", "1.0");
+  genAiOperationDuration = genAiMeter.createHistogram(
+    "gen_ai.client.operation.duration",
+    {
+      description: "Duration of GenAI client operations",
+      unit: "s",
+      advice: { explicitBucketBoundaries: GEN_AI_DURATION_BUCKETS },
+    }
+  );
+  genAiTokenUsage = genAiMeter.createHistogram("gen_ai.client.token.usage", {
+    description: "Tokens used per GenAI operation, by token type",
+    unit: "{token}",
+    advice: { explicitBucketBoundaries: GEN_AI_TOKEN_BUCKETS },
+  });
+  openRouterCostCounter = genAiMeter.createCounter("openrouter_cost_credits", {
+    description: "OpenRouter credits spent, as reported in each response's usage.cost",
+  });
 }
 
 /**
@@ -206,6 +258,51 @@ export function recordImageTranscript(
   result: "success" | "failure" | "skipped_too_large"
 ): void {
   imageTranscriptCounter?.add(1, { bot: getCurrentBot() ?? "unknown", result });
+}
+
+export function recordHttpClientDuration(
+  seconds: number,
+  attributes: Attributes
+): void {
+  httpClientDuration?.record(seconds, attributes);
+}
+
+export function recordDiscordRateLimit(
+  bot: string,
+  route: string,
+  global: boolean
+): void {
+  discordRateLimitCounter?.add(1, { bot, route, global });
+}
+
+export interface GenAiUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cost?: number;
+}
+
+export function recordGenAiOperation(
+  seconds: number,
+  attributes: Attributes,
+  usage: GenAiUsage = {}
+): void {
+  const withBot = { ...attributes, bot: getCurrentBot() ?? "unknown" };
+  genAiOperationDuration?.record(seconds, withBot);
+  if (usage.inputTokens !== undefined) {
+    genAiTokenUsage?.record(usage.inputTokens, {
+      ...withBot,
+      "gen_ai.token.type": "input",
+    });
+  }
+  if (usage.outputTokens !== undefined) {
+    genAiTokenUsage?.record(usage.outputTokens, {
+      ...withBot,
+      "gen_ai.token.type": "output",
+    });
+  }
+  if (usage.cost !== undefined && usage.cost > 0) {
+    openRouterCostCounter?.add(usage.cost, withBot);
+  }
 }
 
 export function recordCommandInvocation(

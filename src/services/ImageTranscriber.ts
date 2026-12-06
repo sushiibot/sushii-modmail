@@ -1,4 +1,13 @@
+import {
+  SpanKind,
+  SpanStatusCode,
+  type Attributes,
+  type Span,
+} from "@opentelemetry/api";
+import { tracer } from "../tracing";
+import { tracedFetch } from "utils/httpTelemetry";
 import { getLogger } from "utils/logger";
+import { recordGenAiOperation } from "utils/metrics";
 
 export interface ImageInput {
   data: Buffer;
@@ -47,11 +56,33 @@ type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high";
 
 interface ChatCompletionResponse {
+  id?: string;
+  model?: string;
+  provider?: string;
   choices?: {
     finish_reason?: string | null;
     message?: { content?: string | null };
   }[];
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    // OpenRouter credits
+    cost?: number;
+  };
   error?: { message?: string };
+}
+
+// Set on the GenAI span and metrics; anything the user sent stays out of telemetry.
+class TranscribeError extends Error {
+  constructor(
+    message: string,
+    readonly errorType: string,
+    // Present when OpenRouter answered, so a billed failure still counts its usage
+    readonly response?: ChatCompletionResponse | null
+  ) {
+    super(message);
+    this.name = "TranscribeError";
+  }
 }
 
 export class OpenRouterImageTranscriber implements ImageTranscriber {
@@ -61,10 +92,101 @@ export class OpenRouterImageTranscriber implements ImageTranscriber {
     private readonly apiKey: string,
     private readonly model: string,
     private readonly reasoningEffort: ReasoningEffort = "none",
-    private readonly fetchFn: FetchFn = fetch
+    private readonly fetchFn: FetchFn = tracedFetch
   ) {}
 
   async transcribe(image: ImageInput): Promise<ImageTranscript> {
+    const baseAttributes: Attributes = {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.provider.name": "openrouter",
+      "gen_ai.request.model": this.model,
+    };
+
+    return tracer.startActiveSpan(
+      `chat ${this.model}`,
+      {
+        kind: SpanKind.CLIENT,
+        attributes: {
+          ...baseAttributes,
+          "gen_ai.request.max_tokens": MAX_OUTPUT_TOKENS,
+          "gen_ai.request.temperature": 0,
+          "gen_ai.output.type": "text",
+          "openrouter.reasoning.effort": this.reasoningEffort,
+          "image.size": image.data.length,
+          "image.content_type": image.contentType,
+        },
+      },
+      async (span) => {
+        const start = performance.now();
+        const seconds = () => (performance.now() - start) / 1000;
+
+        try {
+          const { transcript, json } = await this.request(image);
+
+          this.recordResponse(span, seconds(), baseAttributes, json);
+          return transcript;
+        } catch (err) {
+          const errorType =
+            err instanceof TranscribeError
+              ? err.errorType
+              : err instanceof Error
+                ? err.name
+                : "_OTHER";
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: err instanceof TranscribeError ? err.message : undefined,
+          });
+          this.recordResponse(
+            span,
+            seconds(),
+            { ...baseAttributes, "error.type": errorType },
+            err instanceof TranscribeError ? err.response : null
+          );
+          throw err;
+        } finally {
+          span.end();
+        }
+      }
+    );
+  }
+
+  private recordResponse(
+    span: Span,
+    seconds: number,
+    attributes: Attributes,
+    json: ChatCompletionResponse | null | undefined
+  ): void {
+    const usage = json?.usage;
+    const metricAttributes: Attributes = {
+      ...attributes,
+      ...(json?.model ? { "gen_ai.response.model": json.model } : {}),
+    };
+    const finishReason = json?.choices?.[0]?.finish_reason;
+
+    span.setAttributes({
+      ...metricAttributes,
+      ...(json?.id ? { "gen_ai.response.id": json.id } : {}),
+      ...(json?.provider ? { "openrouter.provider": json.provider } : {}),
+      ...(finishReason ? { "gen_ai.response.finish_reasons": [finishReason] } : {}),
+      ...(usage?.prompt_tokens !== undefined
+        ? { "gen_ai.usage.input_tokens": usage.prompt_tokens }
+        : {}),
+      ...(usage?.completion_tokens !== undefined
+        ? { "gen_ai.usage.output_tokens": usage.completion_tokens }
+        : {}),
+      ...(usage?.cost !== undefined ? { "openrouter.cost": usage.cost } : {}),
+    });
+
+    recordGenAiOperation(seconds, metricAttributes, {
+      inputTokens: usage?.prompt_tokens,
+      outputTokens: usage?.completion_tokens,
+      cost: usage?.cost,
+    });
+  }
+
+  private async request(
+    image: ImageInput
+  ): Promise<{ transcript: ImageTranscript; json: ChatCompletionResponse }> {
     const dataUrl = `data:${image.contentType};base64,${image.data.toString("base64")}`;
 
     const res = await this.fetchFn(
@@ -98,22 +220,27 @@ export class OpenRouterImageTranscriber implements ImageTranscriber {
     const json = (await res.json().catch(() => null)) as ChatCompletionResponse | null;
 
     if (!res.ok) {
-      throw new Error(
-        `OpenRouter request failed with status ${res.status}: ${json?.error?.message ?? "no error message"}`
+      throw new TranscribeError(
+        `OpenRouter request failed with status ${res.status}: ${json?.error?.message ?? "no error message"}`,
+        String(res.status),
+        json
       );
     }
 
     const choice = json?.choices?.[0];
     // A 200 with finish_reason "length" is a cut-off transcript, not a short one.
     if (choice?.finish_reason !== "stop") {
-      throw new Error(
-        `OpenRouter transcript did not finish (finish_reason: ${choice?.finish_reason ?? "missing"})`
+      const reason = choice?.finish_reason ?? "missing";
+      throw new TranscribeError(
+        `OpenRouter transcript did not finish (finish_reason: ${reason})`,
+        `finish_reason_${reason}`,
+        json
       );
     }
 
     const content = choice.message?.content?.trim();
     if (!content) {
-      throw new Error("OpenRouter returned an empty transcript");
+      throw new TranscribeError("OpenRouter returned an empty transcript", "empty_response", json);
     }
 
     this.logger.debug(
@@ -121,7 +248,7 @@ export class OpenRouterImageTranscriber implements ImageTranscriber {
       "Image transcribed"
     );
 
-    return parseTranscript(content);
+    return { transcript: parseTranscript(content), json: json! };
   }
 }
 

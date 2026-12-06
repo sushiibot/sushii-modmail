@@ -53,6 +53,10 @@ Optional: `OPENROUTER_API_KEY` (or `OPENROUTER_API_KEY_FILE`) enables image tran
 
 Runtime configuration stored in database via `runtimeConfig` table - forum channels, notification settings, custom prefixes managed through Discord modals.
 
+## Telemetry
+
+OpenTelemetry traces and metrics export over OTLP (`src/instrumentation.ts`). Bun's `fetch` isn't seen by the undici instrumentation, so send outbound HTTP through `tracedFetch` / `createTracedFetch` (`src/utils/httpTelemetry.ts`); discord.js REST uses it via `makeRequest`. It records a CLIENT span and `http.client.request.duration` without query strings or paths in metric labels. The OpenRouter call records a `chat {model}` GenAI span plus `gen_ai.client.operation.duration`, `gen_ai.client.token.usage` and `openrouter_cost_credits`; never put prompt or transcript text on spans. Create metric instruments in `initMetrics()`, not at import time.
+
 ## Testing
 
 Uses Bun test with heavy mocking of Discord.js. Test files mirror source structure in `src/tests/`. Mock utilities in `src/tests/utils/`.

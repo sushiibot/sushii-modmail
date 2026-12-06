@@ -1,4 +1,13 @@
-import { Client, GatewayIntentBits, Options, Partials } from "discord.js";
+import {
+  Client,
+  GatewayIntentBits,
+  Options,
+  Partials,
+  RESTEvents,
+  type RESTOptions,
+} from "discord.js";
+import { createTracedFetch } from "utils/httpTelemetry";
+import { recordDiscordRateLimit } from "utils/metrics";
 import type { DB } from "database/db";
 import type { BotRosterEntry } from "repositories/bot.repository";
 import { BotConfig, type GlobalConfig } from "models/botConfig.model";
@@ -250,6 +259,10 @@ export function buildClient(
   const config = BotConfig.fromRosterEntry(entry, globals);
 
   const client = new Client({
+    rest: {
+      // discord.js uses Bun's global fetch here too; only the undici and Bun Response types differ
+      makeRequest: createTracedFetch(entry.name) as unknown as RESTOptions["makeRequest"],
+    },
     intents: [
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMessages,
@@ -295,6 +308,10 @@ export function buildClient(
       ThreadMemberManager: 0,
       ApplicationCommandManager: 0,
     }),
+  });
+
+  client.rest.on(RESTEvents.RateLimited, (info) => {
+    recordDiscordRateLimit(config.name, info.route, info.global);
   });
 
   const apiKey = secrets.OPENROUTER_API_KEY;

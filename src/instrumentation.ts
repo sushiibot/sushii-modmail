@@ -20,8 +20,6 @@ import {
   trace,
 } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { registerInstrumentations } from "@opentelemetry/instrumentation";
-import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
 
 // Standard OTel env vars (read via envDetector below):
 //   OTEL_EXPORTER_OTLP_ENDPOINT     — HTTP collector (default: http://localhost:4318)
@@ -72,11 +70,8 @@ export function setupOtel(): OtelSDK {
   contextManager.enable();
   context.setGlobalContextManager(contextManager);
 
-  // diagnostics_channel-based — no module patching, works in Bun.
-  // Captures all undici HTTP requests, including those made by discord.js.
-  registerInstrumentations({
-    instrumentations: [new UndiciInstrumentation()],
-  });
+  // No undici instrumentation: Bun's fetch (which discord.js also uses under
+  // Bun) doesn't publish undici diagnostics events. See utils/httpTelemetry.
 
   // ---------------------------------------------------------------------------
   // Metrics

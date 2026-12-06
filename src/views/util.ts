@@ -8,7 +8,7 @@ import {
   type EmbedBuilder,
   type EmbedField,
 } from "discord.js";
-import { fetch } from "bun";
+import { tracedFetch } from "utils/httpTelemetry";
 import {
   MediaGalleryAttachmentsID,
   MediaGalleryStickersID,
@@ -100,7 +100,7 @@ export async function downloadAttachments(
       return null;
     }
 
-    const res = await fetch(file.url);
+    const res = await tracedFetch(file.url);
     if (!res.ok) {
       // Don't re-upload an error page as the file contents
       logger.warn(
